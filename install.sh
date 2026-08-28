@@ -5,6 +5,10 @@ set -e
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MEMORY_DIR="$PROJECT_DIR/memory"
 CONFIG_DIR="$PROJECT_DIR/config"
+BIN_DIR="$HOME/.local/bin"
+VENV_DIR="$PROJECT_DIR/.venv"
+LAUNCHER="$BIN_DIR/jinx"
+
 
 echo
 echo "=========================================="
@@ -13,59 +17,111 @@ echo "          Installation Script"
 echo "=========================================="
 echo
 
+
 # ------------------------------------------------------------
 # Check operating system
 # ------------------------------------------------------------
 
 if [ "$(uname -s)" != "Linux" ]; then
-    echo "[!] JINX currently expects a Linux environment."
+
+    echo "[!] JINX currently expects Linux."
+
     exit 1
+
 fi
 
+
 echo "[+] Linux detected."
+
 
 # ------------------------------------------------------------
 # Check Python
 # ------------------------------------------------------------
 
 if ! command -v python3 >/dev/null 2>&1; then
+
     echo "[!] Python 3 is not installed."
+
     echo
     echo "Install it with:"
     echo
     echo "    sudo apt update"
-    echo "    sudo apt install python3 python3-pip -y"
+    echo "    sudo apt install python3 python3-pip python3-venv -y"
     echo
+
     exit 1
+
 fi
 
+
 PYTHON_VERSION="$(python3 --version)"
+
 echo "[+] $PYTHON_VERSION detected."
 
+
 # ------------------------------------------------------------
-# Check pip
+# Check venv support
 # ------------------------------------------------------------
 
-if ! python3 -m pip --version >/dev/null 2>&1; then
-    echo "[!] pip is not available."
+if ! python3 -m venv --help >/dev/null 2>&1; then
+
+    echo "[!] Python venv support is missing."
+
     echo
     echo "Install it with:"
     echo
-    echo "    sudo apt install python3-pip -y"
+    echo "    sudo apt install python3-venv -y"
     echo
+
     exit 1
+
 fi
 
-echo "[+] pip detected."
 
 # ------------------------------------------------------------
-# Create private runtime files
+# Create virtual environment
+# ------------------------------------------------------------
+
+if [ ! -d "$VENV_DIR" ]; then
+
+    echo "[+] Creating JINX virtual environment..."
+
+    python3 -m venv "$VENV_DIR"
+
+else
+
+    echo "[+] JINX virtual environment already exists."
+
+fi
+
+
+PYTHON="$VENV_DIR/bin/python"
+PIP="$VENV_DIR/bin/pip"
+
+
+# ------------------------------------------------------------
+# Upgrade pip
+# ------------------------------------------------------------
+
+echo "[+] Checking pip..."
+
+"$PYTHON" -m pip install --upgrade pip
+
+
+# ------------------------------------------------------------
+# Create private runtime directories
 # ------------------------------------------------------------
 
 mkdir -p "$MEMORY_DIR"
 mkdir -p "$CONFIG_DIR"
 
+
+# ------------------------------------------------------------
+# Create private memory
+# ------------------------------------------------------------
+
 if [ ! -f "$MEMORY_DIR/memory.json" ]; then
+
     cat > "$MEMORY_DIR/memory.json" <<'EOF'
 {
     "memories": []
@@ -73,9 +129,16 @@ if [ ! -f "$MEMORY_DIR/memory.json" ]; then
 EOF
 
     echo "[+] Created private memory database."
+
 fi
 
+
+# ------------------------------------------------------------
+# Create private conversation state
+# ------------------------------------------------------------
+
 if [ ! -f "$MEMORY_DIR/conversation.json" ]; then
+
     cat > "$MEMORY_DIR/conversation.json" <<'EOF'
 {
     "messages": [],
@@ -84,13 +147,16 @@ if [ ! -f "$MEMORY_DIR/conversation.json" ]; then
 EOF
 
     echo "[+] Created private conversation database."
+
 fi
 
+
 # ------------------------------------------------------------
-# Create local configuration if missing
+# Create local configuration
 # ------------------------------------------------------------
 
 if [ ! -f "$CONFIG_DIR/config.json" ]; then
+
     cat > "$CONFIG_DIR/config.json" <<'EOF'
 {
     "model": "tinyllama",
@@ -99,7 +165,9 @@ if [ ! -f "$CONFIG_DIR/config.json" ]; then
 EOF
 
     echo "[+] Created local configuration."
+
 fi
+
 
 # ------------------------------------------------------------
 # Check Ollama
@@ -114,20 +182,16 @@ else
     echo
     echo "[!] Ollama is not installed."
     echo
-    echo "JINX uses Ollama for its local AI model."
-    echo
+
     read -r -p "Install Ollama now? [Y/n] " INSTALL_OLLAMA
 
     INSTALL_OLLAMA="${INSTALL_OLLAMA:-Y}"
 
     if [[ "$INSTALL_OLLAMA" =~ ^[Yy]$ ]]; then
 
-        echo
-        echo "[+] Installing Ollama..."
-
         if ! command -v curl >/dev/null 2>&1; then
 
-            echo "[+] curl is required."
+            echo "[+] Installing curl..."
 
             sudo apt update
 
@@ -135,17 +199,20 @@ else
 
         fi
 
+
+        echo "[+] Installing Ollama..."
+
         curl -fsSL https://ollama.com/install.sh | sh
+
 
         if ! command -v ollama >/dev/null 2>&1; then
 
-            echo
-            echo "[!] Ollama installation did not complete successfully."
-            echo
-            echo "Install it manually from:"
-            echo "https://ollama.com/download/linux"
+            echo "[!] Ollama installation failed."
+
             exit 1
+
         fi
+
 
         echo "[+] Ollama installed."
 
@@ -153,17 +220,22 @@ else
 
         echo
         echo "[!] Ollama is required by JINX."
-        echo "    Install Ollama and run this installer again."
+        echo
+
         exit 1
 
     fi
+
 fi
 
+
 # ------------------------------------------------------------
-# Start Ollama if it isn't already running
+# Start Ollama
 # ------------------------------------------------------------
 
-if curl -s --max-time 2 http://localhost:11434/api/tags >/dev/null 2>&1; then
+if curl -s --max-time 2 \
+    http://localhost:11434/api/tags \
+    >/dev/null 2>&1; then
 
     echo "[+] Ollama server is already running."
 
@@ -174,11 +246,9 @@ else
     nohup ollama serve \
         >/tmp/jinx-ollama.log 2>&1 &
 
-    OLLAMA_PID=$!
+    sleep 3
 
-    sleep 2
-
-    if curl -s --max-time 3 \
+    if curl -s --max-time 5 \
         http://localhost:11434/api/tags \
         >/dev/null 2>&1; then
 
@@ -189,30 +259,29 @@ else
         echo
         echo "[!] Could not start Ollama automatically."
         echo
-        echo "Try manually:"
+        echo "Run:"
         echo
         echo "    ollama serve"
-        echo
-        echo "Then rerun:"
-        echo
-        echo "    ./install.sh"
         echo
 
         exit 1
 
     fi
+
 fi
 
+
 # ------------------------------------------------------------
-# Check TinyLlama
+# Check model
 # ------------------------------------------------------------
 
 echo
 echo "[+] Checking TinyLlama..."
 
+
 if ollama list | awk '{print $1}' | grep -qx "tinyllama"; then
 
-    echo "[+] TinyLlama is already installed."
+    echo "[+] TinyLlama already installed."
 
 else
 
@@ -222,7 +291,82 @@ else
     ollama pull tinyllama
 
     echo "[+] TinyLlama installed."
+
 fi
+
+
+# ------------------------------------------------------------
+# Install Python dependencies
+# ------------------------------------------------------------
+
+echo
+echo "[+] Installing JINX Python dependencies..."
+
+
+"$PIP" install \
+    faster-whisper \
+    sounddevice \
+    scipy \
+    piper-tts
+
+
+# ------------------------------------------------------------
+# Check ALSA audio
+# ------------------------------------------------------------
+
+if ! command -v aplay >/dev/null 2>&1; then
+
+    echo
+    echo "[+] Installing ALSA utilities..."
+
+    sudo apt update
+
+    sudo apt install alsa-utils -y
+
+fi
+
+
+# ------------------------------------------------------------
+# Create voices directory
+# ------------------------------------------------------------
+
+VOICE_DIR="$PROJECT_DIR/voices"
+
+mkdir -p "$VOICE_DIR"
+
+
+# ------------------------------------------------------------
+# Download JINX voice model
+# ------------------------------------------------------------
+
+VOICE_MODEL="$VOICE_DIR/en_US-lessac-medium.onnx"
+VOICE_CONFIG="$VOICE_DIR/en_US-lessac-medium.onnx.json"
+
+
+if [ ! -f "$VOICE_MODEL" ]; then
+
+    echo
+    echo "[+] Downloading JINX voice model..."
+
+    curl -L \
+        -o "$VOICE_MODEL" \
+        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx?download=true"
+
+else
+
+    echo "[+] JINX voice model already exists."
+
+fi
+
+
+if [ ! -f "$VOICE_CONFIG" ]; then
+
+    curl -L \
+        -o "$VOICE_CONFIG" \
+        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json?download=true"
+
+fi
+
 
 # ------------------------------------------------------------
 # Validate Python files
@@ -231,30 +375,70 @@ fi
 echo
 echo "[+] Checking JINX Python files..."
 
-if python3 -m py_compile \
+
+"$PYTHON" -m py_compile \
     "$PROJECT_DIR/main.py" \
+    "$PROJECT_DIR/voice_mode.py" \
     "$PROJECT_DIR/ai/"*.py \
     "$PROJECT_DIR/memory/"*.py \
     "$PROJECT_DIR/tools/"*.py
-then
 
-    echo "[+] Python validation passed."
 
-else
+echo "[+] Python validation passed."
 
-    echo
-    echo "[!] Python validation failed."
-    exit 1
+
+# ------------------------------------------------------------
+# Install JINX launcher
+# ------------------------------------------------------------
+
+mkdir -p "$BIN_DIR"
+
+
+cat > "$LAUNCHER" <<EOF
+#!/usr/bin/env bash
+
+set -e
+
+JINX_DIR="$PROJECT_DIR"
+
+PYTHON="\$JINX_DIR/.venv/bin/python"
+
+if [ ! -x "\$PYTHON" ]; then
+    PYTHON="python3"
 fi
 
+exec "\$PYTHON" "\$JINX_DIR/main.py" "\$@"
+EOF
+
+
+chmod +x "$LAUNCHER"
+
+
+echo
+echo "[+] Installed launcher:"
+echo
+echo "    $LAUNCHER"
+
+
 # ------------------------------------------------------------
-# Make launcher executable
+# PATH check
 # ------------------------------------------------------------
 
-chmod +x "$PROJECT_DIR/main.py"
+if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
+
+    echo
+    echo "[!] $BIN_DIR is not currently in PATH."
+    echo
+    echo "Add this line to ~/.bashrc:"
+    echo
+    echo 'export PATH="$HOME/.local/bin:$PATH"'
+    echo
+
+fi
+
 
 # ------------------------------------------------------------
-# Installation complete
+# Final
 # ------------------------------------------------------------
 
 echo
@@ -264,15 +448,11 @@ echo "=========================================="
 echo
 echo "Start JINX with:"
 echo
-echo "    python3 main.py"
+echo "    jinx"
 echo
-echo "Ollama model:"
+echo "Voice mode:"
 echo
-echo "    tinyllama"
-echo
-echo "Project:"
-echo
-echo "    $PROJECT_DIR"
+echo "    jinx voice"
 echo
 echo "=========================================="
 echo

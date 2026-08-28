@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+
+set -e
+
+JINX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+PYTHON="$JINX_DIR/.venv/bin/python"
+
+if [ ! -x "$PYTHON" ]; then
+    PYTHON="python3"
+fi
+
+if [ "${1:-}" = "voice" ]; then
+
+    shift
+
+    exec "$PYTHON" "$JINX_DIR/voice_mode.py" "$@"
+
+fi
+
+exec "$PYTHON" "$JINX_DIR/main.py" "$@"
