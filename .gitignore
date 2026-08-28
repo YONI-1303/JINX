@@ -1,4 +1,4 @@
-# Python
+kk# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -30,6 +30,17 @@ config/config.json
 *.log
 logs/
 
+# Voice models
+voices/
+*.onnx
+*.onnx.json
+
+# Audio files
+*.wav
+*.mp3
+*.ogg
+*.flac
+
 # OS files
 .DS_Store
 Thumbs.db
@@ -53,5 +64,5 @@ dist/
 *.swp
 *~
 
-# Local Ollama/install logs
-/tmp/
+# Local files
+*.bak
