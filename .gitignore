@@ -52,3 +52,6 @@ dist/
 *.temp
 *.swp
 *~
+
+# Local Ollama/install logs
+/tmp/
